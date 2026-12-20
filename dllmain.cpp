@@ -30,14 +30,16 @@ int selectedIndex = 0;
 const int totalItems = 10;
 
 // Alamat memori kustom yang bisa diatur lewat MHGhotikdebug_v0.01.ini
-uintptr_t addrGodMode      = 0x0;
-uintptr_t addrInfAmmo      = 0x0;
-uintptr_t addrInfStamina   = 0x0;
-uintptr_t addrSuperSpeed   = 0x0;
-uintptr_t addrDisableAI    = 0x0;
-uintptr_t addrAlwaysShadow = 0x0;
-uintptr_t addrFirstPerson  = 0x0;
-uintptr_t addrNoFilter     = 0x0;
+// Alamat memori default Manhunt 2 PC (Versi OldGamesDownload / Retail Uncut)
+uintptr_t addrGodMode      = 0x007894A8;
+uintptr_t addrInfAmmo      = 0x0053B7D0;
+uintptr_t addrInfStamina   = 0x00789494; // Base Player Pointer
+uintptr_t addrSuperSpeed   = 0x00789494; // Base Player Pointer
+uintptr_t addrDisableAI    = 0x007A1210;
+uintptr_t addrAlwaysShadow = 0x007894B4;
+uintptr_t addrFirstPerson  = 0x00789520;
+uintptr_t addrNoFilter     = 0x0079E85C;
+
 
 struct CrimsonItem { const wchar_t* name; bool* active; };
 CrimsonItem items[totalItems] = {
@@ -328,35 +330,58 @@ HRESULT APIENTRY hkEndScene(LPDIRECT3DDEVICE9 dev) {
     return res;
 }
 
-void ApplyMemoryPatches() {
-    static const BYTE nop3[3] = { 0x90, 0x90, 0x90 };
-    static const BYTE nop2[2] = { 0x90, 0x90 };
+ void ApplyMemoryPatches() {
+    // 1. GOD MODE // IMMORTAL
+    if (addrGodMode) {
+        SafeWriteByte(addrGodMode, bGodMode ? 1 : 0);
+    }
 
-    if (bGodMode && addrGodMode) {
-        SafeWriteFloat(addrGodMode, 100.0f);
+    // 2. INFINITE AMMO // VOID
+    static bool ammoPatched = false;
+    if (addrInfAmmo) {
+        if (bInfAmmo && !ammoPatched) {
+            BYTE nop3[3] = { 0x90, 0x90, 0x90 };
+            SafeWriteBytes(addrInfAmmo, nop3, 3);
+            ammoPatched = true;
+        } else if (!bInfAmmo && ammoPatched) {
+            BYTE orig3[3] = { 0xFF, 0x4E, 0x10 };
+            SafeWriteBytes(addrInfAmmo, orig3, 3);
+            ammoPatched = false;
+        }
     }
-    if (bInfAmmo && addrInfAmmo) {
-        SafeWriteBytes(addrInfAmmo, nop2, 2);
+
+    // 3. INFINITE STAMINA & SUPER SPEED (Lewat Player Entity Pointer)
+    if (addrInfStamina) {
+        uintptr_t playerPtr = *(uintptr_t*)addrInfStamina;
+        if (playerPtr != 0) {
+            if (bInfStamina) {
+                SafeWriteFloat(playerPtr + 0x14C, 100.0f);
+            }
+            SafeWriteFloat(playerPtr + 0x190, bSuperSpeed ? 2.0f : 1.0f);
+        }
     }
-    if (bInfStamina && addrInfStamina) {
-        SafeWriteFloat(addrInfStamina, 100.0f);
+
+    // 4. DISABLE AI // FREEZE
+    if (addrDisableAI) {
+        SafeWriteByte(addrDisableAI, bDisableAI ? 1 : 0);
     }
-    if (bSuperSpeed && addrSuperSpeed) {
-        SafeWriteFloat(addrSuperSpeed, 1.75f);
+
+    // 5. ALWAYS SHADOW // UNSEEN
+    if (addrAlwaysShadow) {
+        SafeWriteByte(addrAlwaysShadow, bAlwaysShadow ? 1 : 0);
     }
-    if (bDisableAI && addrDisableAI) {
-        SafeWriteByte(addrDisableAI, 1);
+
+    // 6. FIRST PERSON // EYE
+    if (addrFirstPerson) {
+        SafeWriteByte(addrFirstPerson, bFirstPerson ? 1 : 0);
     }
-    if (bAlwaysShadow && addrAlwaysShadow) {
-        SafeWriteByte(addrAlwaysShadow, 1);
-    }
-    if (bFirstPerson && addrFirstPerson) {
-        SafeWriteByte(addrFirstPerson, 1);
-    }
-    if (bNoFilter && addrNoFilter) {
-        SafeWriteBytes(addrNoFilter, nop3, 3);
+
+    // 7. NO FILTER // UNCENSORED
+    if (addrNoFilter) {
+        SafeWriteByte(addrNoFilter, bNoFilter ? 0 : 1);
     }
 }
+
 
 DWORD WINAPI MainThread(LPVOID lpParam) {
     WriteLog("MHGhotikdebug_v0.01 (10 Features + Memory Patcher) Loaded.");
