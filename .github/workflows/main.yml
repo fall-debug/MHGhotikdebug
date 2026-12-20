@@ -1,0 +1,20 @@
+name: Build MHGhotikdebug_v0.01
+
+on: [push, workflow_dispatch]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+      - run: cl.exe /O2 /MT /LD dllmain.cpp /Fe:MHGhotikdebug_v0.01.asi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MHGhotikdebug_v0.01-release
+          path: |
+            MHGhotikdebug_v0.01.asi
+            MHGhotikdebug_v0.01.ini
+            
